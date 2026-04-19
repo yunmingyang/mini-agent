@@ -1,25 +1,58 @@
+async function loadSettings() {
+    const settings = await chrome.storage.local.get([
+        'apiEndpoint',
+        'apiProvider',
+        'apiKey',
+        'model',
+        'prompt'
+    ]);
 
-async function getURL() {
-    const api_prefix = "http://$IP:40000/c/";
-
-    const res = await chrome.runtime.sendMessage({
-        action: 'getTabToken'
-    });
-    console.log("get tabToken:", res.tab_token);
-
-    const URL = api_prefix + res.tab_token;
-    console.log("URL:", URL);
-
-    const iframe = document.createElement("iframe");
-    iframe.id = "popup-frame";
-    iframe.src = URL;
-    iframe.style = "border: none; width: 500px; height: 570px;";
-
-    const div = document.getElementById("main")
-    div.textContent = ""
-    div.appendChild(iframe)
-
-    console.log("finishing")
+    if (settings.apiEndpoint) {
+        document.getElementById('api_endpoint').value = settings.apiEndpoint;
+    }
+    if (settings.apiProvider) {
+        document.getElementById('api_provider').value = settings.apiProvider;
+    }
+    if (settings.apiKey) {
+        document.getElementById('api_key').value = settings.apiKey;
+    }
+    if (settings.model) {
+        document.getElementById('model').value = settings.model;
+    }
+    if (settings.prompt) {
+        document.getElementById('prompt').value = settings.prompt;
+    }
 }
 
-getURL()
+function saveSettings() {
+    const apiProvider = document.getElementById('api_provider').value;
+    const apiEndpoint = document.getElementById('api_endpoint').value.trim();
+    const apiKey = document.getElementById('api_key').value.trim();
+    const model = document.getElementById('model').value.trim();
+    const prompt = document.getElementById('prompt').value.trim();
+
+    console.log(
+        'popup - params:\n',
+        { apiEndpoint, apiProvider, apiKey, model, prompt });
+
+    chrome.storage.local.set({
+        apiProvider: apiProvider,
+        apiEndpoint: apiEndpoint,
+        apiKey: apiKey,
+        model: model,
+        prompt: prompt
+    }, () => {
+        const messageEl = document.getElementById('message');
+
+        messageEl.classList.add('success');
+        setTimeout(() => {
+            messageEl.classList.remove('success');
+        }, 1000);
+    });
+}
+
+// init
+document.addEventListener('DOMContentLoaded', () => {
+    loadSettings();
+    document.getElementById('save').addEventListener('click', saveSettings);
+});

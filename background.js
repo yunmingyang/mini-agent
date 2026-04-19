@@ -1,38 +1,62 @@
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'fetchData') {
-        fetch(
-            "http://$IP/api/generate",
-            {
-                method: 'post',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    "model": "qwen2.5:3b-instruct-q8_0",
-                    "prompt": request.prompt,
-                    "format": "json",
-                    "stream": false,
-                })
+        chrome.storage.local.get(['apiEndpoint', 'apiProvider', 'apiKey', 'model', 'prompt'], (settings) => {
+            const endpoint = settings.apiEndpoint || '';
+            const provider = settings.apiProvider || 'openai';
+            const apiKey = settings.apiKey || '';
+            const model = settings.model || '';
+
+            let headers, body;
+
+            if (provider === 'openai') {
+                headers = {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                };
+                body = JSON.stringify({
+                    model: model,
+                    messages: [
+                        {
+                            role: 'system',
+                            content: "请使用纯文本方式输出, 不要添加样式图标等内容."
+                        },
+                        {
+                            role: 'user',
+                            content: request.prompt
+                        }
+                    ]
+                });
+            } else {
+                console.log("not supported provider")
+
+                return false;
             }
-        ).then(res => {
-            console.log("fetch finished, get response...", res);
-            return res.json();
-        }).then(data => {
-            console.log("convert to json...", data);
-            sendResponse({ data });
-        });
-    } else if (request.action === 'getTabToken') {
-        chrome.storage.local.get("tabToken", (res) => {
-            const tab_token = res.tabToken;
 
-            console.log("tabToken: ", tab_token);
-            sendResponse({ tab_token });
-        });
-    };
+            console.log(
+                "current params:",
+                { endpoint, provider, apiKey, model, headers, body });
 
-    // always finished
-    return true;
+            fetch(
+                endpoint,
+                {
+                    method: 'POST',
+                    headers: headers,
+                    body: body
+                }).then(res => {
+                    console.log('background - fetch finished, get response:\n', res);
+
+                    return res.json();
+                }).then(data => {
+                    console.log('background - data json:\n', data);
+
+                    sendResponse({ data });
+                }).catch(error => {
+                    console.error('Fetch error:', error);
+
+                    sendResponse({ error: error.message });
+                });
+        });
+
+        return true;
+    }
 });
-
-
-

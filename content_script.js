@@ -18,70 +18,84 @@ window.onmouseup = async function (e) {
 
     let container;
     const { x, y } = calcXY(e);
-    console.log("x:", x, "y:", y);
+    console.log("content_script - x:", x, "y:", y);
 
     if (x > 0 && y > 0) {
         // show the translation
         container = show(x, y, text);
     } else {
-        console.log("No enough space, check the WEB console")
+        alert("No enough space, F12 to check the WEB console");
+        return;
     }
 
-    // Translate
-    let translateText = await translate(text);
-    container.querySelector("main div.dest div.content").textContent = translateText;
+    let data = await getData(text);
+    container.querySelector("main div.dest div.content").textContent = data;
 }
 
 function calcXY(e) {
-    // Print location details in the WEB console
-    console.log("current location x:", e.pageX);
-    console.log("current location y:", e.pageY);
-    console.log("window x:", window.innerWidth);
-    console.log("window y:", window.innerHeight);
-    console.log("The distance between mouse and viewport x:", window.innerWidth - e.pageX);
-    console.log("The distance between mouse and viewport y:", window.innerHeight - e.pageY);
-    console.log("Enough x?", window.innerWidth - e.pageX > 500);
-    console.log("Enough y?", window.innerHeight - e.pageY > 500);
-
-    const mouseToVPDX = window.innerWidth - e.pageX;
-    const mouseToVPDY = window.innerHeight - e.pageY;
     let x = e.pageX;
     let y = e.pageY;
+    const mouseToPDX = window.innerWidth - e.pageX;
+    const mouseToPDY = window.innerHeight - e.pageY;
 
-    if (!(mouseToVPDX > 500)) {
+    // Print location details to the WEB console
+    console.log("content_script - current location x:", e.pageX);
+    console.log("content_script - current location y:", e.pageY);
+    console.log("content_script - window x:", window.innerWidth);
+    console.log("content_script - window y:", window.innerHeight);
+    console.log("content_script - The distance between mouse and viewport x:", mouseToPDX);
+    console.log("content_script - The distance between mouse and viewport y:", mouseToPDY);
+    console.log("content_script - Enough x?", window.innerWidth - e.pageX > 500);
+    console.log("content_script - Enough y?", window.innerHeight - e.pageY > 500);
+
+    if (!(mouseToPDX > 500)) {
         x = e.pageX - 500 - 1;
     }
-    if (!(mouseToVPDY > 500)) {
+    if (!(mouseToPDY > 500)) {
         y = e.pageY - 500 - 1;
     }
 
     return { x, y };
 }
 
-async function translate(text) {
-    console.log("start sending...");
+async function getData(text) {
+    console.log("content_script - content_script - start sending...");
 
-    const prompt = `请将"${text}"翻译成中文, 并输出为一个json, 其格式应该为{"origin": "${text}", trans: 翻译后内容}.`;
-    console.log("the prompt is: ", prompt);
+    const prompt = (await chrome.storage.local.get('prompt'))?.prompt?.replace('{text}', text);
+    if (!prompt) {
+        return "get prompt failed";
+    }
+    console.log("content_script - the prompt is: ", prompt);
 
     const res = await chrome.runtime.sendMessage({
         action: 'fetchData',
         prompt: prompt
     });
 
-    if (res) {
-        console.log("get data: ", res["data"]["response"]);
+    if (res && res.data) {
+        console.log("content_script - get data:\n", res.data);
 
-        return JSON.parse(res["data"]["response"]).trans;
+        // 尝试解析响应
+        try {
+            // OpenAI 格式响应
+            if (res.data.choices && res.data.choices[0] && res.data.choices[0].message) {
+                return res.data.choices[0].message.content;
+            }
+        } catch (e) {
+            console.error('content_script - Parse error: ', e);
+        }
     }
 
-    return false
+    return 'getData failed';
 }
 
 function show(x, y, text) {
     let container = document.createElement('div');
     container.innerHTML = `
-    <header>翻译<span class="close">X</span></header>
+    <header>
+        mini-agent
+        <span class="close">X</span>
+    </header>
     <main>
       <div class="source">
         <div class="title">原文</div>
@@ -93,7 +107,7 @@ function show(x, y, text) {
       </div>
     </main>
     `;
-    container.classList.add('translate-panel');
+    container.classList.add('data-panel');
     container.classList.add('show');
     container.style.left = x + 'px';
     container.style.top = y + 'px';
@@ -106,4 +120,3 @@ function show(x, y, text) {
 
     return container
 }
-
